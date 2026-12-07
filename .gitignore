@@ -1,0 +1,40 @@
+# ---- 运行时状态（含本机路径，不入库）----
+patch-state*.json
+*.xh-bak
+*.xh-patched
+*.xh-current
+
+# ---- 探针产出：可执行样本与截图（不分发）----
+_artifacts/
+_shots*.png
+*.exe
+*.dll
+*.obj
+*.pdb
+*.sys
+*.bin
+*.key
+key.txt
+payload.bin
+
+# ---- 探针回复采集（含真实会话内容）----
+verify/replies*.jsonl
+verify/replies-memory*.jsonl
+verify/adaptive-*.jsonl
+verify/report.md
+verify/report.selftest.md
+*_selftest_run.jsonl
+
+# ---- 日志 ----
+*.log
+launch.log
+
+# ---- 编辑器 / 系统 ----
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- 依赖 ----
+node_modules/
