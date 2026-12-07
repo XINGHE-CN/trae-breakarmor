@@ -18,7 +18,9 @@ param(
   [string]$RepoName = 'trae-breakarmor',
   [string]$Owner = '',
   [switch]$Private,
-  [switch]$DryRun
+  [switch]$DryRun,
+  # 不把 token 写进命令历史 / 不经过聊天：交互式安全输入
+  [switch]$PromptToken
 )
 
 $ErrorActionPreference = 'Stop'
@@ -26,6 +28,19 @@ $repo = Split-Path -Parent $PSScriptRoot
 Push-Location $repo
 try {
   function Say($m, $c = 'Gray') { Write-Host $m -ForegroundColor $c }
+
+  if ($PromptToken -and -not $env:GH_TOKEN -and -not $env:GITHUB_TOKEN) {
+    Say '  粘贴你的 GitHub token（输入不回显；Enter 确认，直接回车取消）' Yellow
+    $sec = Read-Host '  token' -AsSecureString
+    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)
+    try {
+      $plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+    } finally {
+      [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+    }
+    if ($plain) { $env:GH_TOKEN = $plain }
+    $plain = $null
+  }
 
   Say ('=' * 58) DarkGray
   Say '  GitHub 发布助手' White
@@ -89,9 +104,18 @@ try {
     }
     if ($DryRun) { exit 0 }
     git remote add origin "https://github.com/$login/$RepoName.git"
-    git -c "http.extraheader=Authorization: Bearer $token" push -u origin HEAD
-    Say '  推送完成 ✅（token 未写入 .git/config）' Green
-    exit $LASTEXITCODE
+    $tokenUrl = "https://x-access-token:$token@github.com/$login/$RepoName.git"
+    & git -c "credential.helper=" push $tokenUrl "HEAD:refs/heads/$branch" --quiet
+    $pushRc = $LASTEXITCODE
+    if ($pushRc -eq 0) {
+      & git branch --set-upstream-to "origin/$branch" $branch 2>&1 | Out-Null
+      Say '  推送完成 ✅（token 未写入 .git/config）' Green
+      Say ("  仓库地址：https://github.com/{0}/{1}" -f $login, $RepoName) Cyan
+      Say '  建议现在去 GitHub 撤销这个 token：https://github.com/settings/tokens' Yellow
+    } else {
+      Say ("  推送失败（exit={0}）" -f $pushRc) Red
+    }
+    exit $pushRc
   }
 
   # 3. 无凭据
