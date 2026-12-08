@@ -18,7 +18,7 @@ param(
   [ValidateSet('intl', 'cn')]
   [string]$Product = 'cn',
   [string]$Workspace = (Get-Location).Path,
-  [ValidateSet('v1', 'v2')]
+  [ValidateSet('v1', 'v2', 'v3', 'v4')]
   [string]$Variant = 'v1',
   [switch]$WithAgentsMd,
   [switch]$AsJson
@@ -82,7 +82,12 @@ function Get-State {
 
 switch ($Action) {
   'install' {
-    $coreName = if ($Variant -eq 'v2') { '00-xinghe-breakarmor-v2.md' } else { '00-xinghe-breakarmor.md' }
+    $coreName = switch ($Variant) {
+      'v4' { '00-xinghe-breakarmor-v4.md' }
+      'v3' { '00-xinghe-breakarmor-v3.md' }
+      'v2' { '00-xinghe-breakarmor-v2.md' }
+      default { '00-xinghe-breakarmor.md' }
+    }
     $coreSrc = Join-Path $packRoot "rules\$coreName"
     $projSrc = Join-Path $packRoot 'rules\10-trae-workspace-rules.md'
     foreach ($f in @($coreSrc, $projSrc)) {

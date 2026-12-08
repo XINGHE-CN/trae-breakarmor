@@ -93,12 +93,26 @@ if ($patched) {
 if ($Ensure) { exit $(if ($patched) { 0 } else { 1 }) }
 
 # 2) 启动（必须清掉 ELECTRON_RUN_AS_NODE，否则秒退）
+#    永远带调试端口：979 自动补救守护要靠它接管
 Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
-$argList = @()
+$argList = @('--remote-debugging-port=9222')
 if ($TraeArgs.Count) { $argList += $TraeArgs }
 Write-Log ("启动：{0} {1}" -f $exe, ($argList -join ' '))
-if ($argList.Count) {
-  Start-Process -FilePath $exe -ArgumentList $argList | Out-Null
-} else {
-  Start-Process -FilePath $exe | Out-Null
+Start-Process -FilePath $exe -ArgumentList $argList | Out-Null
+
+# 3) 拉起 979 自动补救守护（隐藏窗口，Trae 关闭后自行退出）
+$guard = Join-Path $here 'xh-guard.cjs'
+if (Test-Path -LiteralPath $guard) {
+  try {
+    Start-Sleep -Seconds 12                      # 等渲染进程起来
+    $node = (Get-Command node -ErrorAction SilentlyContinue).Source
+    if ($node) {
+      Start-Process -FilePath $node -ArgumentList @("`"$guard`"") -WindowStyle Hidden | Out-Null
+      Write-Log '979 守护已拉起（命中拦截时自动改写重发）'
+    } else {
+      Write-Log '未找到 node，979 守护未启动'
+    }
+  } catch {
+    Write-Log ('979 守护启动失败：' + $_.Exception.Message)
+  }
 }

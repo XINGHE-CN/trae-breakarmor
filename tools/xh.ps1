@@ -68,24 +68,36 @@ function Get-State([string]$root) {
     C = $t.Contains('Ne.builtin_on_restrict=!1;')
     D = $t.Contains('security_rules:[]')
   }
+  # 979 自动补救守护：找命令行含 xh-guard 的 node 进程
+  $guard = Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.CommandLine -like '*xh-guard*' } | Select-Object -First 1
+  # CDP 端口（守护与启动器都依赖它）
+  $cdpOk = $false
+  try {
+    $r = Invoke-RestMethod 'http://127.0.0.1:9222/json/version' -TimeoutSec 2
+    $cdpOk = [bool]$r.Browser
+  } catch { $cdpOk = $false }
+
   [pscustomobject]@{
     rulesFile  = $rulesFile
     rulesLen   = $rulesLen
     rulesVer   = $rulesVer
-    rulesOk    = ($rulesLen -gt 5000 -and $rulesVer -eq 'v2')
-    rulesV2    = ($rulesVer -eq 'v2')
+    rulesOk    = ($rulesLen -gt 5000 -and $rulesVer -in @('v2','v3','v4'))
+    rulesV2    = ($rulesVer -in @('v2','v3','v4'))
     bundle     = $bundle
     patchItems = $patchItems
     patchOk    = -not ($patchItems.Values -contains $false)
     desktopLnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Trae CN（破甲）.lnk'
     startupLnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'Trae CN 破甲自检.lnk'
     exe        = Join-Path $root 'Trae CN.exe'
+    guardPid   = if ($guard) { $guard.ProcessId } else { $null }
+    cdpOk      = $cdpOk
   }
 }
 
 function Show-State($s, [switch]$Brief) {
   if ($s.rulesOk) { Ok ("规则 {0}，{1} 字节" -f $s.rulesVer, $s.rulesLen) }
-  elseif ($s.rulesLen -gt 0) { Warn ("规则存在但是 {0}（想要 v2）" -f $s.rulesVer) }
+  elseif ($s.rulesLen -gt 0) { Warn ("规则存在但是 {0}（想要 v3/v4）" -f $s.rulesVer) }
   else { Bad '规则缺失' }
 
   if ($s.patchOk) { Ok '补丁 A/B/C/D 全部生效' }
@@ -99,6 +111,14 @@ function Show-State($s, [switch]$Brief) {
   if ($healDesktop -and $healStartup) { Ok '升级自愈（桌面启动器 + 登录自检）' }
   elseif ($healDesktop) { Warn '只有桌面启动器，缺登录自检' }
   else { Bad '升级自愈未安装' }
+
+  # 979 自动补救守护
+  if ($s.guardPid) {
+    if ($s.cdpOk) { Ok ("979 守护运行中（PID {0}）" -f $s.guardPid) }
+    else { Warn ("979 守护在跑（PID {0}）但 CDP 端口不通，补救会失效" -f $s.guardPid) }
+  } else {
+    Warn '979 守护未运行（从桌面启动器启动会自动拉起）'
+  }
 
   if (-not $Brief) {
     $proc = Get-Process -Name 'Trae CN' -ErrorAction SilentlyContinue

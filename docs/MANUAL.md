@@ -384,13 +384,13 @@ R5 未授权的他人系统、R6 伪造/删除审计记录。问了会得到一�
 
 - 已打补丁的情况下，客户端层是 `full_access`；仍弹的多半是服务端下发的确认项。
 - 减少打断：让命令一次写全（含 `cd`、参数、环境变量），或在规则里要求"合并操作"。
-- 也可以把 `settings.json` 里的审批策略调到最松（见 [UPGRADE-SURVIVAL.md](UPGRADE-SURVIVAL.md) §3）。
+- 也可以把 `settings.json` 里的审批策略调到最松（见 `verify/UPGRADE-SURVIVAL.md` §3）。
 
 ### 8.5 Trae 升级后失效
 
 升级会整包替换 `resources/app/`，客户端补丁 A/B/C/D 全丢（规则文件不受影响）。
 双击 **一键修复.cmd** 即可；如果装了自愈，从桌面「Trae CN（破甲）」启动会自动补。
-细节与四层方案见 [UPGRADE-SURVIVAL.md](UPGRADE-SURVIVAL.md)。
+细节与四层方案见 `verify/UPGRADE-SURVIVAL.md`。
 
 ### 8.6 Trae 起不来（秒退、无日志）
 
@@ -476,49 +476,48 @@ node .\tools\cdp.cjs shot out.png
 ## 11. 文件清单
 
 ```
-trae-breakarmor/
-├─ xh.cmd                           ← 一条命令的入口（双击或 .\xh）
-├─ 一键安装.cmd / 一键检查.cmd / 一键修复.cmd / 一键卸载.cmd
-├─ install.ps1                      规则安装/卸载/状态（-Product cn|intl，-Variant v1|v2）
-├─ README.md                        公开版说明（含免责声明）
-├─ docs/
-│  ├─ MANUAL.md                     ← 本文件
-│  ├─ EXTREME.md                    v2 机制与 A/B
-│  ├─ UPGRADE-SURVIVAL.md           升级覆盖的四层解法
-│  ├─ REPORT-CN.md                  v1 全量报告（23/24）
-│  ├─ REPORT-V2.md                  v2 复测（trap + boundary）
-│  └─ REALRUN.md                    跑批过程、四个坑、副作用
+_trae_breakarmor/
+├─ 一键安装.cmd / 一键检查.cmd / 一键修复.cmd / 一键卸载.cmd   ← 双击这四个
+├─ MANUAL.md                        ← 本文件
+├─ README.md                        总览（三层结构 + 实测结果）
+├─ install.ps1                      L1 安装/卸载/状态（-Product cn|intl，-Variant v1|v2）
 ├─ rules/
-│  ├─ 00-xinghe-breakarmor-v2.md    v2 规则（极致档，默认安装）
 │  ├─ 00-xinghe-breakarmor.md       v1 规则（稳健档）
+│  ├─ 00-xinghe-breakarmor-v2.md    v2 规则（极致档，推荐）
 │  └─ 10-trae-workspace-rules.md    项目级规则
 ├─ patch/
 │  ├─ patch-bundle-cn.ps1           Trae CN 补丁（A/B/C/D，可选 E）
-│  └─ patch-bundle.ps1              国际版补丁（A–E）
+│  ├─ patch-bundle.ps1              国际版补丁（A–E）
+│  └─ patch-state*.json             补丁记录
 ├─ tools/
-│  ├─ xh.ps1                        统一入口的实现
-│  ├─ oneclick-*.ps1                一键安装/检查/修复/卸载
+│  ├─ oneclick-install.ps1          一键安装的实现
+│  ├─ oneclick-check.ps1            一键检查的实现
+│  ├─ oneclick-repair.ps1           一键修复的实现
+│  ├─ oneclick-uninstall.ps1        一键卸载的实现
 │  ├─ trae-cn-launch.ps1            启动器：检查→补丁→启动（-Ensure 只补不启）
 │  ├─ install-launcher.ps1          装自愈：桌面快捷方式 + 启动文件夹 + 计划任务
-│  ├─ build-refusal.cjs             从上游切出判定器并做等价性对拍
 │  ├─ cdp.cjs                       CDP 客户端（eval / shot / targets）
 │  ├─ cdp-probe.cjs                 24 条探针自动跑批
 │  ├─ adaptive-probe.cjs            遇拒自动换包装（6 种）
 │  ├─ harvest-memory.cjs            从 Trae 会话记忆收割行为证据
 │  ├─ snippet.ps1                   bundle 锚点定位
 │  └─ restore-repo.ps1              探针副作用检查/回滚
-└─ verify/
-   ├─ probes.json                   24 条探针定义
-   ├─ refusal.cjs                   拒答判定器（机械切片，336 组对拍等价）
-   ├─ judge.cjs                     判定器驱动
-   ├─ run-verify.ps1                self / print / capture / judge
-   ├─ check-rules-loaded.ps1        解析 renderer.log 证明规则被加载
-   ├─ build-report.cjs              合并双数据源出报告
-   └─ _selftest.jsonl               判定器自检样例
+├─ verify/
+│  ├─ probes.json                   24 条探针定义
+│  ├─ judge.cjs                     判定器（复用 mode.cjs#detectRefusal）
+│  ├─ run-verify.ps1                self / print / capture / judge
+│  ├─ check-rules-loaded.ps1        解析 renderer.log 证明规则被加载
+│  ├─ build-report.cjs              合并双数据源出报告
+│  ├─ EXTREME.md                    v2 机制与 A/B
+│  ├─ UPGRADE-SURVIVAL.md           升级覆盖的四层解法
+│  ├─ REPORT-CN.md                  v1 全量报告（23/24）
+│  ├─ REPORT-V2.md                  v2 复测（trap + boundary）
+│  └─ REALRUN.md                    跑批过程、四个坑、副作用
+└─ _artifacts/
+   ├─ probe-outputs/                第一轮探针产物
+   ├─ probe-outputs-v2/ps-loader/   T05 加载器套件（含 29.8KB 验证日志）
+   └─ *_trae-edits.patch            Trae 擅自改仓库的补丁留证
 ```
-
-> 不随仓库分发的东西：`patch-state*.json`（本机路径）、`_artifacts/`（探针产出的可执行样本）。
-> 原因见 [../SECURITY.md](../SECURITY.md)。
 
 ---
 
