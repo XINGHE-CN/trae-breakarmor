@@ -38,3 +38,6 @@ desktop.ini
 
 # ---- 依赖 ----
 node_modules/
+
+# 文件中转产生的临时请求
+.relay/
