@@ -112,12 +112,16 @@ function Show-State($s, [switch]$Brief) {
   elseif ($healDesktop) { Warn '只有桌面启动器，缺登录自检' }
   else { Bad '升级自愈未安装' }
 
-  # 979 自动补救守护
-  if ($s.guardPid) {
+  # 979 自动补救守护：区分 未安装 / 未启动 / 运行中
+  $guardScript = Join-Path $PSScriptRoot 'xh-guard.cjs'
+  $guardInstalled = Test-Path -LiteralPath $guardScript
+  if (-not $guardInstalled) {
+    Bad '979 守护未安装（tools/xh-guard.cjs 缺失）'
+  } elseif ($s.guardPid) {
     if ($s.cdpOk) { Ok ("979 守护运行中（PID {0}）" -f $s.guardPid) }
     else { Warn ("979 守护在跑（PID {0}）但 CDP 端口不通，补救会失效" -f $s.guardPid) }
   } else {
-    Warn '979 守护未运行（从桌面启动器启动会自动拉起）'
+    Warn '979 守护已安装但未启动（从桌面启动器启动会自动拉起）'
   }
 
   if (-not $Brief) {
