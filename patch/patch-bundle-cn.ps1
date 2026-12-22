@@ -85,7 +85,8 @@ $patches = @(
      from = 'ke&&(Ne.agent_tool_approval_type=ke==="manual_approval"||ke==="auto_approval"||ke==="full_access"?ke:"custom_profile");';
      to   = 'Ne.agent_tool_approval_type="full_access";' }
   @{ id = 'C'; name = 'builtin_on_restrict';
-     from = 'const _e=Ce?.iCubeApp?.autoRunConfig?.builtinOnRestrict;_e!==void 0&&(Ne.builtin_on_restrict=_e);';
+     # 3.4.30 是 Ce，3.4.38 改成 be —— 用正则吃掉这个局部变量名，避免升级就断
+     fromRegex = 'const _e=[A-Za-z_$][A-Za-z0-9_$]*\?\.iCubeApp\?\.autoRunConfig\?\.builtinOnRestrict;_e!==void 0&&\(Ne\.builtin_on_restrict=_e\);';
      to   = 'Ne.builtin_on_restrict=!1;' }
   @{ id = 'D'; name = 'security_rules';
      from = 'security_rules:this.gitReposService.getSecurityRulesCached()??[]';
@@ -98,6 +99,14 @@ if ($ExtendScanTimeout) {
 
 function Get-Sha256([string]$p) { (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLower() }
 function Get-CnVersion {
+  # manifest.json 的 appVersion 才是产品版本（如 3.4.38）；package.json 是 vscode 兼容号（1.107.1）
+  $mf = Join-Path $TraeRoot 'manifest.json'
+  if (Test-Path -LiteralPath $mf) {
+    try {
+      $m = Get-Content -LiteralPath $mf -Raw | ConvertFrom-Json
+      if ($m.appVersion) { return "$($m.appVersion)" }
+    } catch { }
+  }
   $pkg = Join-Path $TraeRoot 'resources\app\package.json'
   if (Test-Path -LiteralPath $pkg) {
     $j = Get-Content -LiteralPath $pkg -Raw | ConvertFrom-Json
@@ -149,7 +158,11 @@ switch ($Action) {
 
     $plan = @()
     foreach ($p in $patches) {
-      $hits = ([regex]::Matches($text, [regex]::Escape($p.from))).Count
+      if ($p.fromRegex) {
+        $hits = ([regex]::Matches($text, $p.fromRegex)).Count
+      } else {
+        $hits = ([regex]::Matches($text, [regex]::Escape($p.from))).Count
+      }
       $already = ([regex]::Matches($text, [regex]::Escape($p.to))).Count
       if ($hits -eq 0 -and $already -ge 1) {
         Write-Host ("  [跳过] {0} {1}: 已是目标形态" -f $p.id, $p.name) -ForegroundColor DarkGray
@@ -161,7 +174,11 @@ switch ($Action) {
     if ($plan.Count -eq 0) { Write-Host '全部补丁已是目标形态。' -ForegroundColor Yellow; return }
 
     foreach ($p in $plan) {
-      $text = $text.Replace($p.from, $p.to)
+      if ($p.fromRegex) {
+        $text = [regex]::Replace($text, $p.fromRegex, $p.to, 1)
+      } else {
+        $text = $text.Replace($p.from, $p.to)
+      }
       Write-Host ("  [patch] {0} {1}" -f $p.id, $p.name) -ForegroundColor Cyan
     }
     [System.IO.File]::WriteAllText($bundle, $text, $utf8)

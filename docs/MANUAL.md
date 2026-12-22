@@ -4,7 +4,7 @@
 > **第一部分给不想看命令的人**——双击四个文件就够了；
 > **第二部分给想调参数的人**——安装参数、档位、场景写法、排障细节。
 >
-> 适用：Trae CN `3.4.30`（国内版）。国际版的命令在第二部分 §6。
+> 适用：Trae CN `3.4.30` / `3.4.38`（国内版）。国际版的命令在第二部分 §6。
 
 ---
 
@@ -579,14 +579,17 @@ _trae_breakarmor/
 
 **各版本锚点对照（已实测）**
 
-| 项 | Trae CN 3.4.30 | 国际版 3.6.24 |
-|---|---|---|
-| bundle | 19.58 MB，未混淆 | 15.82 MB，压缩混淆 |
-| 权限 profile | `ke=this._resolvePermissionProfileId(e,t.is_internal),` | `P=this.Bb(e,t.is_internal),B=` |
-| 审批字段 | `ke&&(Ne.agent_tool_approval_type=…` | `P&&(W.agent_tool_approval_type=…` |
-| 限制位 | `const _e=Ce?.iCubeApp?.autoRunConfig?.builtinOnRestrict;…` | `const G=B?.iCubeApp?.autoRunConfig?.builtinOnRestrict;…` |
-| 安全规则 | `security_rules:this.gitReposService.getSecurityRulesCached()??[]` | `security_rules:h` |
-| 扫描超时 | `this.nestedScanTimeoutMs=5e3` | `this.t=3,this.u=5e3` |
+| 项 | Trae CN 3.4.30 | Trae CN 3.4.38 | 国际版 3.6.24 |
+|---|---|---|---|
+| bundle | 19.58 MB，未混淆 | 19.65 MB，未混淆 | 15.82 MB，压缩混淆 |
+| 权限 profile | `ke=this._resolvePermissionProfileId(e,t.is_internal),` | 同左（唯一命中） | `P=this.Bb(e,t.is_internal),B=` |
+| 审批字段 | `ke&&(Ne.agent_tool_approval_type=…` | 同左（唯一命中） | `P&&(W.agent_tool_approval_type=…` |
+| 限制位 | `const _e=Ce?.iCubeApp?.autoRunConfig?.builtinOnRestrict;…` | `const _e=be?…`（变量改名，改用正则锚点） | `const G=B?.…builtinOnRestrict;…` |
+| 安全规则 | `security_rules:this.gitReposService.getSecurityRulesCached()??[]` | 同左（唯一命中） | `security_rules:h` |
+| 扫描超时 | `this.nestedScanTimeoutMs=5e3` | 同左 | `this.t=3,this.u=5e3` |
+
+**升级实录（2026-12-22）**：Trae CN 3.4.30 → 3.4.38。升级覆盖后补丁全丢；首次启动 launcher 自动重打成功。
+遇到的唯一锚点断点是 C（`Ce`→`be`），已改为正则匹配局部变量名，今后面板变量再改名也不会断。
 
 ---
 

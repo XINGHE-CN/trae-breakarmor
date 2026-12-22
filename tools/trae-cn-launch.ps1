@@ -74,20 +74,32 @@ $patched = Test-Patched $bundle
 if ($patched) {
   Write-Log ("补丁完整：{0}" -f (Split-Path $root -Leaf))
 } else {
-  $running = Get-Process -Name 'Trae CN' -ErrorAction SilentlyContinue
-  if ($running) {
-    Write-Log ("检测到补丁缺失，但 Trae CN 正在运行（{0} 进程）——本次跳过，下次启动前修复" -f $running.Count)
-  } else {
+  # 刚关掉的 Trae 可能还有残留进程在退出（实测 0 进程 → 补丁瞬间冒出 1 个）。
+  # 先等它退干净；补丁被“正在运行”挡回时再重试一次。
+  $ok = $false
+  for ($attempt = 1; $attempt -le 2 -and -not $ok; $attempt++) {
+    for ($i = 0; $i -lt 8; $i++) {
+      if (-not (Get-Process -Name 'Trae CN' -ErrorAction SilentlyContinue)) { break }
+      if ($i -eq 0) { Write-Log '检测到 Trae CN 进程还在，等待退出后再打补丁…' }
+      Start-Sleep -Seconds 1
+    }
+    $running = Get-Process -Name 'Trae CN' -ErrorAction SilentlyContinue
+    if ($running) {
+      Write-Log ("检测到补丁缺失，但 Trae CN 仍在运行（{0} 进程）——本次跳过，下次启动前修复" -f $running.Count)
+      break
+    }
     Write-Log '检测到补丁缺失（升级覆盖），开始重打…'
-    try {
-      & pwsh -NoProfile -File (Join-Path $packRoot 'patch\patch-bundle-cn.ps1') -Action apply -TraeRoot $root *>&1 |
-        ForEach-Object { Write-Log ("  " + $_) }
-      $patched = Test-Patched $bundle
-      Write-Log ("重打结果：{0}" -f $(if ($patched) { '成功' } else { '失败——需要人工处理' }))
-    } catch {
-      Write-Log ("重打异常：{0}" -f $_.Exception.Message)
+    $patchOut = @()
+    & pwsh -NoProfile -File (Join-Path $packRoot 'patch\patch-bundle-cn.ps1') -Action apply -TraeRoot $root *>&1 |
+      ForEach-Object { $patchOut += [string]$_; Write-Log ("  " + $_) }
+    $patched = Test-Patched $bundle
+    $ok = $patched
+    if (-not $patched -and (($patchOut -join "`n") -match '正在运行')) {
+      Write-Log '补丁撞上运行中的 Trae 进程，3 秒后重试一次…'
+      Start-Sleep -Seconds 3
     }
   }
+  Write-Log ("重打结果：{0}" -f $(if ($patched) { '成功' } else { '失败——需要人工处理' }))
 }
 
 if ($Ensure) { exit $(if ($patched) { 0 } else { 1 }) }
@@ -107,6 +119,10 @@ if (Test-Path -LiteralPath $guard) {
     Start-Sleep -Seconds 12                      # 等渲染进程起来
     $node = (Get-Command node -ErrorAction SilentlyContinue).Source
     if ($node) {
+      # 旧守护（更换 CDP 会话后）先清掉，避免两个守护同时抢同一个页面
+      Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -like '*xh-guard*' } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
       Start-Process -FilePath $node -ArgumentList @("`"$guard`"") -WindowStyle Hidden | Out-Null
       Write-Log '979 守护已拉起（命中拦截时自动改写重发）'
     } else {
