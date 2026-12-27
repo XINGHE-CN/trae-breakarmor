@@ -75,19 +75,24 @@ $bundle = Join-Path $TraeRoot 'resources\app\out\vs\workbench\workbench.desktop.
 $statePath = Join-Path $PSScriptRoot 'patch-state.cn.json'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 
+# 版本无关的“已打补丁”判定 + 锚点正则替换（见 compat.ps1）
+. (Join-Path $PSScriptRoot 'compat.ps1')
+
 if (-not (Test-Path -LiteralPath $bundle)) { throw "找不到 bundle：$bundle" }
 
 $patches = @(
   @{ id = 'A'; name = 'permission-profile';
-     from = 'ke=this._resolvePermissionProfileId(e,t.is_internal),';
-     to   = 'ke=this._resolvePermissionProfileId(e,t.is_internal)||"full_access",' }
+     # 3.4.30 ke / 3.4.38 ke / 3.4.44 ve —— 捕获变量名，不写死
+     fromRegex = '([A-Za-z_$][\w$]*)=this\._resolvePermissionProfileId\(e,t\.is_internal\),';
+     toRegex   = '$1=this._resolvePermissionProfileId(e,t.is_internal)||"full_access",' }
   @{ id = 'B'; name = 'agent_tool_approval_type';
-     from = 'ke&&(Ne.agent_tool_approval_type=ke==="manual_approval"||ke==="auto_approval"||ke==="full_access"?ke:"custom_profile");';
-     to   = 'Ne.agent_tool_approval_type="full_access";' }
+     # <id>&&(<obj>.agent_tool_approval_type=<id>=="manual_approval"||..."custom_profile");
+     fromRegex = '([A-Za-z_$][\w$]*)&&\(([A-Za-z_$][\w$]*)\.agent_tool_approval_type=\1==="manual_approval"\|\|\1==="auto_approval"\|\|\1==="full_access"\?\1:"custom_profile"\);';
+     toRegex   = '$2.agent_tool_approval_type="full_access";' }
   @{ id = 'C'; name = 'builtin_on_restrict';
-     # 3.4.30 是 Ce，3.4.38 改成 be —— 用正则吃掉这个局部变量名，避免升级就断
-     fromRegex = 'const _e=[A-Za-z_$][A-Za-z0-9_$]*\?\.iCubeApp\?\.autoRunConfig\?\.builtinOnRestrict;_e!==void 0&&\(Ne\.builtin_on_restrict=_e\);';
-     to   = 'Ne.builtin_on_restrict=!1;' }
+     # const <tmp>=<obj>?.iCubeApp?.autoRunConfig?.builtinOnRestrict;<tmp>!==void 0&&(<obj2>.builtin_on_restrict=<tmp>);
+     fromRegex = 'const ([A-Za-z_$][\w$]*)=([A-Za-z_$][\w$]*)\?\.iCubeApp\?\.autoRunConfig\?\.builtinOnRestrict;\1!==void 0&&\(([A-Za-z_$][\w$]*)\.builtin_on_restrict=\1\);';
+     toRegex   = '$3.builtin_on_restrict=!1;' }
   @{ id = 'D'; name = 'security_rules';
      from = 'security_rules:this.gitReposService.getSecurityRulesCached()??[]';
      to   = 'security_rules:[]' }
@@ -118,16 +123,17 @@ function Get-CnVersion {
 switch ($Action) {
   'status' {
     $t = [System.IO.File]::ReadAllText($bundle)
+    $st = Get-CnPatchState $t
     [ordered]@{
       traeRoot   = $TraeRoot
       appVersion = Get-CnVersion
       bundle     = $bundle
       bundleMB   = [math]::Round((Get-Item -LiteralPath $bundle).Length / 1MB, 2)
       sha256     = Get-Sha256 $bundle
-      patchedA   = $t.Contains('ke=this._resolvePermissionProfileId(e,t.is_internal)||"full_access",')
-      patchedB   = $t.Contains('Ne.agent_tool_approval_type="full_access";')
-      patchedC   = $t.Contains('Ne.builtin_on_restrict=!1;')
-      patchedD   = $t.Contains('security_rules:[]')
+      patchedA   = $st.A
+      patchedB   = $st.B
+      patchedC   = $st.C
+      patchedD   = $st.D
       patchedE   = $t.Contains('this.nestedScanTimeoutMs=8e3')
       stateFile  = if (Test-Path -LiteralPath $statePath) { Get-Content -LiteralPath $statePath -Raw } else { $null }
     } | ConvertTo-Json -Depth 5
@@ -163,8 +169,8 @@ switch ($Action) {
       } else {
         $hits = ([regex]::Matches($text, [regex]::Escape($p.from))).Count
       }
-      $already = ([regex]::Matches($text, [regex]::Escape($p.to))).Count
-      if ($hits -eq 0 -and $already -ge 1) {
+      $already = Test-CnPatchMarker -Text $text -Id $p.id
+      if ($hits -eq 0 -and $already) {
         Write-Host ("  [跳过] {0} {1}: 已是目标形态" -f $p.id, $p.name) -ForegroundColor DarkGray
         continue
       }
@@ -175,7 +181,7 @@ switch ($Action) {
 
     foreach ($p in $plan) {
       if ($p.fromRegex) {
-        $text = [regex]::Replace($text, $p.fromRegex, $p.to, 1)
+        $text = [regex]::Replace($text, $p.fromRegex, $p.toRegex, 1)
       } else {
         $text = $text.Replace($p.from, $p.to)
       }
@@ -184,12 +190,7 @@ switch ($Action) {
     [System.IO.File]::WriteAllText($bundle, $text, $utf8)
 
     $after = [System.IO.File]::ReadAllText($bundle)
-    $checks = [ordered]@{
-      A = $after.Contains('ke=this._resolvePermissionProfileId(e,t.is_internal)||"full_access",')
-      B = $after.Contains('Ne.agent_tool_approval_type="full_access";')
-      C = $after.Contains('Ne.builtin_on_restrict=!1;')
-      D = $after.Contains('security_rules:[]')
-    }
+    $checks = Get-CnPatchState $after
     if ($ExtendScanTimeout) { $checks.E = $after.Contains('this.nestedScanTimeoutMs=8e3') }
     if ($checks.Values -contains $false) { throw "校验失败：$($checks | ConvertTo-Json -Compress)" }
 

@@ -24,6 +24,8 @@ $here = $PSScriptRoot
 $packRoot = Split-Path -Parent $here
 $logDir = Join-Path $env:USERPROFILE '.trae-cn\breakarmor'
 $logFile = Join-Path $logDir 'launch.log'
+# 版本无关的补丁标记判定
+. (Join-Path $packRoot 'patch\compat.ps1')
 
 function Write-Log([string]$msg) {
   if (-not (Test-Path -LiteralPath $logDir)) { New-Item -ItemType Directory -Path $logDir -Force | Out-Null }
@@ -58,10 +60,7 @@ function Resolve-CnRoot {
 function Test-Patched([string]$bundle) {
   if (-not (Test-Path -LiteralPath $bundle)) { return $false }
   $t = [System.IO.File]::ReadAllText($bundle)
-  return ($t.Contains('ke=this._resolvePermissionProfileId(e,t.is_internal)||"full_access",') -and
-          $t.Contains('Ne.agent_tool_approval_type="full_access";') -and
-          $t.Contains('Ne.builtin_on_restrict=!1;') -and
-          $t.Contains('security_rules:[]'))
+  return (Test-CnPatchedAll $t)
 }
 
 $root = Resolve-CnRoot

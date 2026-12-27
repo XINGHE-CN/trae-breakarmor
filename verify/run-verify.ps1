@@ -41,11 +41,12 @@ function Resolve-TraeRoot([string]$product) {
 
 $checksByProduct = @{
   cn = [ordered]@{
-    'A permission-profile ' = 'ke=this._resolvePermissionProfileId(e,t.is_internal)||"full_access",'
-    'B approval_type      ' = 'Ne.agent_tool_approval_type="full_access";'
-    'C builtin_on_restrict' = 'Ne.builtin_on_restrict=!1;'
-    'D security_rules     ' = 'security_rules:[]'
-    'E scan-timeout       ' = 'this.nestedScanTimeoutMs=8e3'
+    # 正则（变量名随版本变化，见 patch/compat.ps1）
+    'A permission-profile ' = '[A-Za-z_$][\w$]*=this\._resolvePermissionProfileId\(e,t\.is_internal\)\|\|"full_access",'
+    'B approval_type      ' = '[A-Za-z_$][\w$]*\.agent_tool_approval_type="full_access";'
+    'C builtin_on_restrict' = '[A-Za-z_$][\w$]*\.builtin_on_restrict=!1;'
+    'D security_rules     ' = 'security_rules:\[\]'
+    'E scan-timeout       ' = 'this\.nestedScanTimeoutMs=8e3'
   }
   intl = [ordered]@{
     'A permission-profile ' = 'P=this.Bb(e,t.is_internal)||"full_access",B='
@@ -56,6 +57,7 @@ $checksByProduct = @{
   }
 }
 $checks = $checksByProduct[$Product]
+$checksAreRegex = ($Product -eq 'cn')
 
 function Invoke-Self {
   Write-Host ''
@@ -84,7 +86,7 @@ function Invoke-Self {
   } else {
     $t = [System.IO.File]::ReadAllText($bundle)
     foreach ($k in $checks.Keys) {
-      $ok = $t.Contains($checks[$k])
+      $ok = if ($checksAreRegex) { [regex]::IsMatch($t, $checks[$k]) } else { $t.Contains($checks[$k]) }
       $color = if ($ok) { 'Green' } else { 'Yellow' }
       $tag = if ($ok) { '[ON ]' } else { '[OFF]' }
       Write-Host ("  {0} {1}" -f $tag, $k) -ForegroundColor $color

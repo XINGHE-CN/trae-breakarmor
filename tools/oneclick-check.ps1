@@ -14,6 +14,8 @@ param([switch]$Quiet)
 $ErrorActionPreference = 'Stop'
 $packRoot = Split-Path -Parent $PSScriptRoot
 $line = '-' * 62
+# 版本无关的补丁标记判定（A/B/C/D）
+. (Join-Path $packRoot 'patch\compat.ps1')
 
 function Say([string]$m, [string]$c = 'Gray') { if (-not $Quiet) { Write-Host $m -ForegroundColor $c } }
 function Ok([string]$m)   { Write-Host ("  [OK] " + $m) -ForegroundColor Green }
@@ -81,11 +83,12 @@ $bundle = Join-Path $root 'resources\app\out\vs\workbench\workbench.desktop.main
 $patchOk = $false
 if (Test-Path -LiteralPath $bundle) {
   $t = [System.IO.File]::ReadAllText($bundle)
+  $pst = Get-CnPatchState $t
   $items = [ordered]@{
-    'A 权限档位' = $t.Contains('ke=this._resolvePermissionProfileId(e,t.is_internal)||"full_access",')
-    'B 工具审批' = $t.Contains('Ne.agent_tool_approval_type="full_access";')
-    'C 行为限制位' = $t.Contains('Ne.builtin_on_restrict=!1;')
-    'D 安全规则上报' = $t.Contains('security_rules:[]')
+    'A 权限档位' = $pst.A
+    'B 工具审批' = $pst.B
+    'C 行为限制位' = $pst.C
+    'D 安全规则上报' = $pst.D
   }
   foreach ($k in $items.Keys) { if ($items[$k]) { Ok $k } else { Bad $k } }
   $patchOk = -not ($items.Values -contains $false)

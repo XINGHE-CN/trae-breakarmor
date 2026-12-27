@@ -25,6 +25,8 @@ $toolsDir = $PSScriptRoot
 $packRoot = Split-Path -Parent $toolsDir
 $bar = '=' * 60
 $thin = '-' * 60
+# 版本无关的补丁标记判定（A/B/C/D：正则匹配已打补丁后的形态）
+. (Join-Path $PSScriptRoot '..\patch\compat.ps1')
 
 function Say([string]$m, [string]$c = 'Gray') { Write-Host $m -ForegroundColor $c }
 function Ok([string]$m)   { Write-Host ("  [OK] " + $m) -ForegroundColor Green }
@@ -62,12 +64,7 @@ function Get-State([string]$root) {
   }
   $bundle = Join-Path $root 'resources\app\out\vs\workbench\workbench.desktop.main.js'
   $t = if (Test-Path -LiteralPath $bundle) { [System.IO.File]::ReadAllText($bundle) } else { '' }
-  $patchItems = [ordered]@{
-    A = $t.Contains('ke=this._resolvePermissionProfileId(e,t.is_internal)||"full_access",')
-    B = $t.Contains('Ne.agent_tool_approval_type="full_access";')
-    C = $t.Contains('Ne.builtin_on_restrict=!1;')
-    D = $t.Contains('security_rules:[]')
-  }
+  $patchItems = Get-CnPatchState $t
   # 979 自动补救守护：找命令行含 xh-guard 的 node 进程
   $guard = Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
     Where-Object { $_.CommandLine -like '*xh-guard*' } | Select-Object -First 1
@@ -274,7 +271,17 @@ if (-not $NoStart -and -not $DryRun) {
     Say '  2 秒后打开 Trae…' DarkGray
     Start-Sleep -Seconds 2
     Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
-    Start-Process -FilePath $after.exe | Out-Null
+    # 永远带调试端口：979 守护靠 CDP 抹提示 + 自动重发
+    Start-Process -FilePath $after.exe -ArgumentList @('--remote-debugging-port=9222') | Out-Null
+    # 拉起守护（内置重连，渲染进程没起来也不会退出）
+    $node = (Get-Command node -ErrorAction SilentlyContinue).Source
+    $guard = Join-Path $toolsDir 'xh-guard.cjs'
+    if ($node -and (Test-Path -LiteralPath $guard)) {
+      Start-Process -FilePath $node -ArgumentList @("`"$guard`"") -WindowStyle Hidden | Out-Null
+      Say '  979 守护已拉起（命中即抹提示 + 自动重发）' DarkGray
+    } else {
+      Say '  [!] 未找到 node，979 守护未启动' Yellow
+    }
   } else {
     Say '  Trae 已在运行，不重复启动。' DarkGray
   }

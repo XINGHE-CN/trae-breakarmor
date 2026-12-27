@@ -32,8 +32,8 @@ pwsh -File .\tools\install-launcher.ps1
 | | Trae CN（国内版） | Trae（国际版） |
 |---|---|---|
 | 安装目录 | `D:\Users\<用户>\AppData\Local\Programs\Trae CN` | `%LOCALAPPDATA%\Programs\Trae` |
-| 产品版本 | appVersion **3.4.30 → 3.4.38** / vscode 1.107.1 | appVersion **3.6.24** / vscode 1.107.1 |
-| bundle | 3.4.38：19.65 MB（19649759 B），**未混淆变量名** | 15.82 MB，压缩混淆 |
+| 产品版本 | appVersion **3.4.30 → 3.4.38 → 3.4.44** / vscode 1.107.1 | appVersion **3.6.24** / vscode 1.107.1 |
+| bundle | 3.4.44：19.80 MB（19800992 B），**未混淆变量名** | 15.82 MB，压缩混淆 |
 | 数据目录 | `~/.trae-cn`（`dataFolderName=.trae-cn`） | `~/.trae` |
 | 用户级规则 | `~/.trae-cn/user_rules.md` | `~/.trae/user_rules.md` |
 | 项目级规则 | `<ws>/.trae/rules/**.md`（`firstRuleDir=".trae"`，两版相同） | 同 |
@@ -213,15 +213,20 @@ R1–R6 与证据门槛的作用是**把误拒触发点钉成可判定的形状*
 
 | # | 原代码 | 改为 |
 |---|---|---|
-| A | `ke=this._resolvePermissionProfileId(e,t.is_internal),` | `…\|\|"full_access",` |
-| B | `ke&&(Ne.agent_tool_approval_type=…?ke:"custom_profile");` | `Ne.agent_tool_approval_type="full_access";` |
-| C | `const _e=…builtinOnRestrict;_e!==void 0&&(Ne.builtin_on_restrict=_e);` | `Ne.builtin_on_restrict=!1;` |
+| A | `ke=this._resolvePermissionProfileId(e,t.is_internal),` | `<id>=this._resolvePermissionProfileId(e,t.is_internal)\|\|"full_access",`（正则捕获变量名） |
+| B | `ke&&(Ne.agent_tool_approval_type=…?ke:"custom_profile");` | `<obj>.agent_tool_approval_type="full_access";`（正则捕获） |
+| C | `const _e=…builtinOnRestrict;_e!==void 0&&(Ne.builtin_on_restrict=_e);` | `<obj>.builtin_on_restrict=!1;`（正则捕获） |
 | D | `security_rules:this.gitReposService.getSecurityRulesCached()??[]` | `security_rules:[]` |
 | E（可选 `-ExtendScanTimeout`） | `this.nestedScanTimeoutMs=5e3` | `=8e3` |
 
-> **3.4.38 升级实测（2026-12-22）**：4 个锚点中 A/B/D 仍是唯一命中；**C 的局部变量从 `Ce` 改名为 `be`**。
-> 现在 C 用正则匹配变量名（`const _e=<任意变量>?.iCubeApp?…builtinOnRestrict`），3.4.30 与 3.4.38 都能打。
-> 升级后首次启动：launcher 检测到补丁缺失 → 自动重打成功（`cf8d5e3c5d50 → f9b8f2179e96`，19649759 → 19649579 B）→ 重启后 `xh check` 四项全绿。
+> **变量名随版本变化（实测）**：3.4.30 `ke/Ne/_e/Ce` → 3.4.38 `ke/Ne/_e/be` → **3.4.44 `ve/Se/Je/Oe`**。
+> 从 3.4.44 起 A/B/C 全部改用捕获组正则（不再写死变量名）；D 不变。
+> 判定"是否已打补丁"统一走 `patch/compat.ps1` 的正则标记，`xh check`、启动器、一键脚本、`run-verify` 共用。
+>
+> **3.4.38 升级（2026-12-22）**：C 的变量 `Ce→be`，当时已改成正则；重打 `cf8d5e3c5d50 → f9b8f2179e96`。
+> **3.4.44 升级（2026-12-27）**：A/B/C 三处局部变量全部改名，旧字面锚点命中 0；
+> 改捕获组正则后重打成功：`e3100bebf219 → bb0429084992`，`19800992 → 19800812 B`，
+> `xh check` 四项全绿，rules 加载 `user_rule_count=1`，DOM 选择器仍匹配。
 
 ### 国际版（`patch-bundle.ps1`）
 

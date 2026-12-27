@@ -11,6 +11,8 @@ param([switch]$NoStart)
 $ErrorActionPreference = 'Stop'
 $packRoot = Split-Path -Parent $PSScriptRoot
 $line = '-' * 62
+# 版本无关的补丁标记判定（A/B/C/D）
+. (Join-Path $packRoot 'patch\compat.ps1')
 function Say([string]$m, [string]$c = 'Gray') { Write-Host $m -ForegroundColor $c }
 function Step([string]$m) { Write-Host ''; Write-Host ("▶ " + $m) -ForegroundColor Cyan }
 function Ok([string]$m)   { Write-Host ("  [OK] " + $m) -ForegroundColor Green }
@@ -50,7 +52,8 @@ $bundle = Join-Path $root 'resources\app\out\vs\workbench\workbench.desktop.main
 # 0. 现状
 Step '0 / 3  检查当前状态'
 $t = if (Test-Path $bundle) { [System.IO.File]::ReadAllText($bundle) } else { '' }
-$needPatch = -not ($t.Contains('Ne.agent_tool_approval_type="full_access";') -and $t.Contains('Ne.builtin_on_restrict=!1;'))
+$pstNow = Get-CnPatchState $t
+$needPatch = -not ($pstNow.B -and $pstNow.C)
 $rules = Join-Path $env:USERPROFILE '.trae-cn\user_rules.md'
 $needRules = -not ((Test-Path $rules) -and ((Get-Item $rules).Length -gt 5000))
 if ($needPatch) { Warn '补丁缺失（多半是升级覆盖）' } else { Ok '补丁正常' }
@@ -91,11 +94,12 @@ if ($needRules) {
 # 3. 复核
 Step '3 / 3  复核'
 $t = if (Test-Path $bundle) { [System.IO.File]::ReadAllText($bundle) } else { '' }
+$pst = Get-CnPatchState $t
 $check = [ordered]@{
-  '补丁 A' = $t.Contains('ke=this._resolvePermissionProfileId(e,t.is_internal)||"full_access",')
-  '补丁 B' = $t.Contains('Ne.agent_tool_approval_type="full_access";')
-  '补丁 C' = $t.Contains('Ne.builtin_on_restrict=!1;')
-  '补丁 D' = $t.Contains('security_rules:[]')
+  '补丁 A' = $pst.A
+  '补丁 B' = $pst.B
+  '补丁 C' = $pst.C
+  '补丁 D' = $pst.D
   '规则文件' = (Test-Path $rules) -and ((Get-Item $rules).Length -gt 5000)
 }
 foreach ($k in $check.Keys) { if ($check[$k]) { Ok $k } else { Bad $k } }

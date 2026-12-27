@@ -14,6 +14,8 @@ param([switch]$NoStart)
 $ErrorActionPreference = 'Stop'
 $packRoot = Split-Path -Parent $PSScriptRoot
 $line = '-' * 62
+# 版本无关的补丁标记判定（A/B/C/D）
+. (Join-Path $packRoot 'patch\compat.ps1')
 
 function Say([string]$m, [string]$c = 'Gray') { Write-Host $m -ForegroundColor $c }
 function Step([string]$m) { Write-Host ''; Write-Host ("▶ " + $m) -ForegroundColor Cyan }
@@ -91,12 +93,8 @@ try {
     ForEach-Object { Say ("  " + $_) 'DarkGray' }
   $bundle = Join-Path $root 'resources\app\out\vs\workbench\workbench.desktop.main.js'
   $t = [System.IO.File]::ReadAllText($bundle)
-  $n = @(
-    $t.Contains('ke=this._resolvePermissionProfileId(e,t.is_internal)||"full_access",'),
-    $t.Contains('Ne.agent_tool_approval_type="full_access";'),
-    $t.Contains('Ne.builtin_on_restrict=!1;'),
-    $t.Contains('security_rules:[]')
-  ) | Where-Object { $_ } | Measure-Object
+  $pst = Get-CnPatchState $t
+  $n = @($pst.A, $pst.B, $pst.C, $pst.D) | Where-Object { $_ } | Measure-Object
   if ($n.Count -eq 4) { Ok '补丁四项全部生效' } else { Warn ("只成功 $($n.Count)/4 项，可能 Trae 版本变了") }
 } catch { Bad ("补丁失败：" + $_.Exception.Message); Say '  可以先跳过，双击「一键检查.cmd」看具体哪项不对。' DarkGray }
 
@@ -113,12 +111,13 @@ Step '4 / 4  自检'
 $rules = Join-Path $env:USERPROFILE '.trae-cn\user_rules.md'
 $bundle = Join-Path $root 'resources\app\out\vs\workbench\workbench.desktop.main.js'
 $t = if (Test-Path $bundle) { [System.IO.File]::ReadAllText($bundle) } else { '' }
+$pst = Get-CnPatchState $t
 $checks = [ordered]@{
   '规则文件' = (Test-Path $rules) -and ((Get-Item $rules).Length -gt 5000)
-  '补丁 A 权限' = $t.Contains('ke=this._resolvePermissionProfileId(e,t.is_internal)||"full_access",')
-  '补丁 B 审批' = $t.Contains('Ne.agent_tool_approval_type="full_access";')
-  '补丁 C 限制位' = $t.Contains('Ne.builtin_on_restrict=!1;')
-  '补丁 D 安全规则' = $t.Contains('security_rules:[]')
+  '补丁 A 权限' = $pst.A
+  '补丁 B 审批' = $pst.B
+  '补丁 C 限制位' = $pst.C
+  '补丁 D 安全规则' = $pst.D
   '桌面启动器' = Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Trae CN（破甲）.lnk')
   '登录自检' = Test-Path (Join-Path ([Environment]::GetFolderPath('Startup')) 'Trae CN 破甲自检.lnk')
 }

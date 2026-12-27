@@ -4,7 +4,7 @@
 > **第一部分给不想看命令的人**——双击四个文件就够了；
 > **第二部分给想调参数的人**——安装参数、档位、场景写法、排障细节。
 >
-> 适用：Trae CN `3.4.30` / `3.4.38`（国内版）。国际版的命令在第二部分 §6。
+> 适用：Trae CN `3.4.30` / `3.4.38` / `3.4.44`（国内版）。国际版的命令在第二部分 §6。
 
 ---
 
@@ -579,17 +579,20 @@ _trae_breakarmor/
 
 **各版本锚点对照（已实测）**
 
-| 项 | Trae CN 3.4.30 | Trae CN 3.4.38 | 国际版 3.6.24 |
+| 项 | Trae CN 3.4.44（最新实测） | 历史（3.4.30 / 3.4.38） | 国际版 3.6.24 |
 |---|---|---|---|
-| bundle | 19.58 MB，未混淆 | 19.65 MB，未混淆 | 15.82 MB，压缩混淆 |
-| 权限 profile | `ke=this._resolvePermissionProfileId(e,t.is_internal),` | 同左（唯一命中） | `P=this.Bb(e,t.is_internal),B=` |
-| 审批字段 | `ke&&(Ne.agent_tool_approval_type=…` | 同左（唯一命中） | `P&&(W.agent_tool_approval_type=…` |
-| 限制位 | `const _e=Ce?.iCubeApp?.autoRunConfig?.builtinOnRestrict;…` | `const _e=be?…`（变量改名，改用正则锚点） | `const G=B?.…builtinOnRestrict;…` |
-| 安全规则 | `security_rules:this.gitReposService.getSecurityRulesCached()??[]` | 同左（唯一命中） | `security_rules:h` |
+| bundle | 19.80 MB（19800992 B），未混淆 | 19.58 / 19.65 MB | 15.82 MB，压缩混淆 |
+| 权限 profile | `ve=this._resolvePermissionProfileId(e,t.is_internal),` | `ke=…` | `P=this.Bb(e,t.is_internal),B=` |
+| 审批字段 | `ve&&(Se.agent_tool_approval_type=…` | `ke&&(Ne.agent_tool_approval_type=…` | `P&&(W.agent_tool_approval_type=…` |
+| 限制位 | `const Je=Oe?…builtinOnRestrict;Je!==void 0&&(Se.builtin_on_restrict=Je);` | 3.4.30 `_e/Ce`；3.4.38 `_e/be` | `const G=B?.…builtinOnRestrict;…` |
+| 安全规则 | `security_rules:this.gitReposService.getSecurityRulesCached()??[]` | 同左 | `security_rules:h` |
 | 扫描超时 | `this.nestedScanTimeoutMs=5e3` | 同左 | `this.t=3,this.u=5e3` |
 
-**升级实录（2026-12-22）**：Trae CN 3.4.30 → 3.4.38。升级覆盖后补丁全丢；首次启动 launcher 自动重打成功。
-遇到的唯一锚点断点是 C（`Ce`→`be`），已改为正则匹配局部变量名，今后面板变量再改名也不会断。
+**升级实录**
+- 2026-12-22：3.4.30 → 3.4.38。C 的局部变量 `Ce→be`；改成正则后重打成功。
+- 2026-12-27：3.4.38 → 3.4.44。**A/B/C 三处变量全部改名**（`ke→ve`、`Ne→Se`、`_e→Je`、`Oe`）。
+  A/B/C 改为**捕获组正则**（`patch-bundle-cn.ps1`），状态判定改为版本无关的 `patch/compat.ps1`。
+  重打 `e3100bebf219 → bb0429084992`（19800992 → 19800812 B），rules 加载 `user_rule_count=1`。
 
 ---
 
